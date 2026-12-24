@@ -4,6 +4,22 @@ import { API_URL, fallbackProducts, money, type Product } from '@/lib/products';
 
 type Cart = Record<string, number>;
 
+const CART_STORAGE_KEY = 'hearth-oak-cart-v1';
+const MAX_QTY = 20;
+const catalogueSlugs = new Set(fallbackProducts.map((p) => p.slug));
+
+/** Keep only known catalogue slugs with sane integer quantities. */
+function sanitizeCart(value: unknown): Cart {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const cart: Cart = {};
+  for (const [slug, qty] of Object.entries(value as Record<string, unknown>)) {
+    if (!catalogueSlugs.has(slug)) continue;
+    const n = typeof qty === 'number' ? Math.floor(qty) : NaN;
+    if (Number.isFinite(n) && n >= 1) cart[slug] = Math.min(MAX_QTY, n);
+  }
+  return cart;
+}
+
 const photo = (slug: string) => `/images/${slug}.jpg`;
 
 function Reveal({ children, delay = 0, className = '' }: { children: React.ReactNode; delay?: number; className?: string }) {
@@ -23,12 +39,30 @@ export default function Home() {
   const [category, setCategory] = useState('All');
   const [query, setQuery] = useState('');
   const [cart, setCart] = useState<Cart>({});
+  const [cartLoaded, setCartLoaded] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [quick, setQuick] = useState<Product | null>(null);
   const [name, setName] = useState(''); const [email, setEmail] = useState('');
   const [status, setStatus] = useState(''); const [placing, setPlacing] = useState(false);
   const [added, setAdded] = useState(''); const [subscribed, setSubscribed] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
+
+  // Restore the cart after mount (initial render stays empty, matching SSR,
+  // so hydration is safe), then persist every later change.
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+      if (raw) setCart(sanitizeCart(JSON.parse(raw)));
+    } catch { /* corrupted/blocked storage: start with an empty cart */ }
+    setCartLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!cartLoaded) return;
+    try {
+      if (Object.keys(cart).length === 0) window.localStorage.removeItem(CART_STORAGE_KEY);
+      else window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch { /* storage unavailable: cart still works for this session */ }
+  }, [cart, cartLoaded]);
 
   useEffect(() => {
     fetch(`${API_URL}/products`).then((r) => { if (!r.ok) throw new Error('API error'); return r.json(); }).then((d) => { if (d.products?.length) { setProducts(d.products); setApiLive(true); } }).catch(() => {});
@@ -61,8 +95,8 @@ export default function Home() {
   const lines = Object.entries(cart).map(([slug, qty]) => ({ product: products.find((p) => p.slug === slug)!, qty })).filter((l) => l.product);
   const count = lines.reduce((s, l) => s + l.qty, 0);
   const total = lines.reduce((s, l) => s + l.qty * l.product.priceCents, 0);
-  const add = (slug: string) => { setCart((c) => ({ ...c, [slug]: Math.min(20, (c[slug] || 0) + 1) })); setAdded(slug); setTimeout(() => setAdded(''), 1400); };
-  const setQty = (slug: string, qty: number) => setCart((c) => { const n = { ...c }; if (qty < 1) delete n[slug]; else n[slug] = Math.min(20, qty); return n; });
+  const add = (slug: string) => { setCart((c) => ({ ...c, [slug]: Math.min(MAX_QTY, (c[slug] || 0) + 1) })); setAdded(slug); setTimeout(() => setAdded(''), 1400); };
+  const setQty = (slug: string, qty: number) => setCart((c) => { const n = { ...c }; if (qty < 1) delete n[slug]; else n[slug] = Math.min(MAX_QTY, qty); return n; });
 
   async function placeOrder(e: React.FormEvent) {
     e.preventDefault(); setPlacing(true); setStatus('');
