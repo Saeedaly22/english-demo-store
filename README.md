@@ -3,6 +3,9 @@
 A concept/demo store (fictional brand, simulated orders, no real payment) built to show a complete
 storefront + API + database setup.
 
+**Live demo:** https://english-demo-store.vercel.app
+**API health:** https://english-demo-store-production.up.railway.app/health
+
 ## Stack
 - `apps/web` — Next.js (App Router, TypeScript, Tailwind CSS), ready for Vercel
 - `apps/api` — Node.js + Express API, ready for Railway
