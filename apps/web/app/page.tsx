@@ -4,20 +4,17 @@ import { API_URL, fallbackProducts, money, type Product } from '@/lib/products';
 
 type Cart = Record<string, number>;
 
-function ProductArt({ product }: { product: Product }) {
-  const c = `hsl(${product.hue} 38% 42%)`, light = `hsl(${product.hue} 45% 82%)`;
-  return (
-    <svg viewBox="0 0 400 260" role="img" aria-label={product.name} className="h-full w-full">
-      <rect width="400" height="260" fill={light} />
-      <circle cx="330" cy="52" r="70" fill="#ffffff" opacity="0.35" />
-      {product.shape === 'lamp' ? (<g fill={c}><path d="M170 60h60l22 62H148z" /><rect x="196" y="122" width="8" height="72" /><rect x="158" y="194" width="84" height="10" rx="5" /></g>)
-      : product.shape === 'vase' ? (<g fill={c}><path d="M150 70h34l10 40c14 22 12 58-8 84h-38c-20-26-22-62-8-84z" /><path d="M238 96h26l8 30c10 18 8 44-6 62h-30c-14-18-16-44-6-62z" opacity="0.65" /></g>)
-      : product.shape === 'table' ? (<g fill={c}><rect x="110" y="96" width="180" height="14" rx="4" /><rect x="128" y="110" width="12" height="92" /><rect x="260" y="110" width="12" height="92" /><rect x="128" y="168" width="144" height="9" opacity="0.6" /></g>)
-      : product.shape === 'mug' ? (<g fill={c}><rect x="140" y="92" width="96" height="96" rx="12" /><path d="M236 112h18a26 26 0 0 1 0 52h-18v-18h16a8 8 0 0 0 0-16h-16z" /></g>)
-      : product.shape === 'planter' ? (<g><g stroke={c} strokeWidth="7" strokeLinecap="round"><path d="M200 150V92" /><path d="M200 118c-26 2-40-12-44-34 24-2 40 10 44 34z" fill={c} stroke="none" /><path d="M200 104c24 2 38-10 42-32-22-2-38 10-42 32z" fill={c} stroke="none" opacity="0.65" /></g><path d="M146 150h108l-12 58h-84z" fill={c} /></g>)
-      : (<g fill={c}><rect x="112" y="78" width="176" height="112" rx="14" /><rect x="112" y="78" width="176" height="30" rx="14" opacity="0.55" /><circle cx="200" cy="150" r="17" fill="#ffffff" opacity="0.75" /></g>)}
-    </svg>
-  );
+const photo = (slug: string) => `/images/${slug}.jpg`;
+
+function Reveal({ children, delay = 0, className = '' }: { children: React.ReactNode; delay?: number; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setShown(true); io.disconnect(); } }, { threshold: 0.12 });
+    io.observe(el); return () => io.disconnect();
+  }, []);
+  return <div ref={ref} style={{ transitionDelay: `${delay}ms` }} className={`reveal ${shown ? 'reveal-shown' : ''} ${className}`}>{children}</div>;
 }
 
 export default function Home() {
@@ -30,6 +27,7 @@ export default function Home() {
   const [quick, setQuick] = useState<Product | null>(null);
   const [name, setName] = useState(''); const [email, setEmail] = useState('');
   const [status, setStatus] = useState(''); const [placing, setPlacing] = useState(false);
+  const [added, setAdded] = useState(''); const [subscribed, setSubscribed] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -43,7 +41,7 @@ export default function Home() {
   const lines = Object.entries(cart).map(([slug, qty]) => ({ product: products.find((p) => p.slug === slug)!, qty })).filter((l) => l.product);
   const count = lines.reduce((s, l) => s + l.qty, 0);
   const total = lines.reduce((s, l) => s + l.qty * l.product.priceCents, 0);
-  const add = (slug: string) => setCart((c) => ({ ...c, [slug]: Math.min(20, (c[slug] || 0) + 1) }));
+  const add = (slug: string) => { setCart((c) => ({ ...c, [slug]: Math.min(20, (c[slug] || 0) + 1) })); setAdded(slug); setTimeout(() => setAdded(''), 1400); };
   const setQty = (slug: string, qty: number) => setCart((c) => { const n = { ...c }; if (qty < 1) delete n[slug]; else n[slug] = Math.min(20, qty); return n; });
 
   async function placeOrder(e: React.FormEvent) {
@@ -66,20 +64,49 @@ export default function Home() {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4">
           <span className="font-display text-2xl font-bold text-forest">Hearth &amp; Oak</span>
           <button onClick={() => setCartOpen(true)} className="rounded-md bg-forest px-4 py-2 font-medium text-white hover:bg-forestdeep" aria-label={`Open cart, ${count} items`}>
-            Cart ({count})
+            Cart <span key={count} className="badge-pop inline-block rounded-full bg-white px-2 text-forest">{count}</span>
           </button>
         </div>
       </header>
 
       <main className="mx-auto max-w-6xl px-4">
-        <section className="grid items-center gap-8 py-12 md:grid-cols-2">
-          <div>
-            <h1 className="font-display text-4xl leading-tight text-forestdeep md:text-5xl">Objects for a home that gets used every day.</h1>
-            <p className="mt-4 max-w-prose text-lg text-ink/80">Kitchen, lighting and furniture pieces chosen for daily use, not display shelves. Browse the collection and place a demo order in under a minute.</p>
-            <a href="#shop" className="mt-6 inline-block rounded-md bg-brass px-5 py-3 font-medium text-white hover:opacity-90">Shop the collection</a>
-            <p className="mt-4 text-sm text-ink/70">{apiLive ? 'Live catalogue loaded from the Node.js API.' : 'Showing built-in catalogue (API offline fallback).'}</p>
+        <section className="relative -mx-4 overflow-hidden md:mx-0 md:mt-6 md:rounded-3xl">
+          <img src="/images/hero.jpg" alt="Warm living room with a sofa, cushions and pendant lights" className="hero-img h-[520px] w-full object-cover md:h-[560px]" />
+          <div className="absolute inset-0 bg-gradient-to-r from-forestdeep/90 via-forestdeep/60 to-transparent" />
+          <div className="hero-copy absolute inset-0 flex w-full max-w-2xl flex-col justify-center px-6 text-white md:px-12">
+            <p className="text-sm font-semibold uppercase tracking-widest text-amber-200">Hearth &amp; Oak · Demo store</p>
+            <h1 className="mt-3 font-display text-4xl leading-tight md:text-6xl">Objects for a home that gets used every day.</h1>
+            <p className="mt-4 max-w-prose text-lg text-white/90">Kitchen, lighting and furniture pieces chosen for daily use, not display shelves. Browse the collection and place a demo order in under a minute.</p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <a href="#shop" className="rounded-full bg-amber-400 px-6 py-3 font-semibold text-forestdeep transition hover:-translate-y-0.5 hover:bg-amber-300">Shop the collection</a>
+              <a href="#featured" className="rounded-full border border-white/70 px-6 py-3 font-semibold text-white transition hover:bg-white/10">Featured pieces</a>
+            </div>
+            <p className="mt-5 text-sm text-white/80">{apiLive ? 'Live catalogue loaded from the Node.js API.' : 'Showing built-in catalogue (API offline fallback).'}</p>
           </div>
-          <div className="overflow-hidden rounded-xl border border-line"><ProductArt product={products[3]} /></div>
+        </section>
+
+        <section aria-label="Store promises" className="grid gap-3 py-8 text-center sm:grid-cols-3">
+          {[['Free demo shipping','Simulated delivery on every order'],['30-day returns','Concept policy, shown like a real store'],['Secure checkout','Demo flow, no card ever asked']].map(([t,d]) => (
+            <div key={t} className="rounded-2xl bg-mist px-4 py-5"><p className="font-display text-lg text-forestdeep">{t}</p><p className="mt-1 text-sm text-ink/70">{d}</p></div>
+          ))}
+        </section>
+
+        <section id="featured" aria-labelledby="featured-heading" className="pb-14">
+          <Reveal><h2 id="featured-heading" className="font-display text-3xl text-forestdeep">Featured collection</h2>
+          <p className="mt-2 max-w-prose text-ink/75">Three pieces that carry a room: warm light, quiet ceramics, and a throw you will actually reach for.</p></Reveal>
+          <div className="mt-6 grid gap-5 md:grid-cols-3">
+            {products.filter((p) => ['brass-table-lamp','ceramic-vase-duo','linen-throw-blanket'].includes(p.slug)).map((p, i) => (
+              <Reveal key={p.slug} delay={i * 120}>
+                <button onClick={() => setQuick(p)} className="group relative block w-full overflow-hidden rounded-3xl text-left" aria-label={`View ${p.name}`}>
+                  <img src={photo(p.slug)} alt={p.name} loading="lazy" className="h-80 w-full object-cover transition duration-700 group-hover:scale-105" />
+                  <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent p-5 pt-16 text-white">
+                    <span className="block font-display text-2xl">{p.name}</span>
+                    <span className="mt-1 block text-sm text-white/85">{money(p.priceCents)} · View piece</span>
+                  </span>
+                </button>
+              </Reveal>
+            ))}
+          </div>
         </section>
 
         <section id="shop" aria-labelledby="shop-heading" className="pb-16">
@@ -104,15 +131,15 @@ export default function Home() {
           ) : (
             <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {visible.map((p) => (
-                <li key={p.slug} className="flex flex-col overflow-hidden rounded-lg border border-line bg-paper">
-                  <button onClick={() => setQuick(p)} aria-label={`View ${p.name}`} className="block aspect-[20/13]"><ProductArt product={p} /></button>
+                <li key={p.slug} className="card-lift flex flex-col overflow-hidden rounded-3xl border border-line bg-paper">
+                  <button onClick={() => setQuick(p)} aria-label={`View ${p.name}`} className="group block aspect-[4/3] overflow-hidden bg-mist"><img src={photo(p.slug)} alt={p.name} loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" /></button>
                   <div className="flex flex-1 flex-col p-4">
                     <p className="text-sm font-medium text-brass">{p.category}</p>
                     <h3 className="mt-1 font-display text-lg leading-snug">{p.name}</h3>
                     <p className="mt-1 flex-1 text-sm text-ink/75">{p.blurb}</p>
                     <div className="mt-4 flex items-center justify-between">
                       <span className="text-lg font-semibold">{money(p.priceCents)}</span>
-                      <button onClick={() => add(p.slug)} className="rounded-md bg-forest px-3 py-2 text-sm font-medium text-white hover:bg-forestdeep">Add to cart</button>
+                      <button onClick={() => add(p.slug)} aria-live="polite" className={`rounded-full px-4 py-2 text-sm font-medium text-white transition ${added === p.slug ? 'bg-brass' : 'bg-forest hover:bg-forestdeep'}`}>{added === p.slug ? 'Added ✓' : 'Add to cart'}</button>
                     </div>
                   </div>
                 </li>
@@ -128,6 +155,16 @@ export default function Home() {
             <div key={t}><h3 className="font-display text-xl text-forestdeep">{t}</h3><p className="mt-2 text-ink/80">{d}</p></div>
           ))}
         </section>
+      <Reveal><section aria-labelledby="news-heading" className="mb-16 rounded-3xl bg-forest px-6 py-10 text-center text-white md:px-12">
+          <h2 id="news-heading" className="font-display text-3xl">One thoughtful email a month</h2>
+          <p className="mx-auto mt-2 max-w-prose text-white/85">New pieces, care tips for oak and linen, and nothing else. Demo form — no email is stored.</p>
+          {subscribed ? <p role="status" className="mt-6 font-medium text-amber-200">Thanks — you are on the demo list.</p> : (
+            <form className="mx-auto mt-6 flex max-w-md gap-2" onSubmit={(e) => { e.preventDefault(); setSubscribed(true); }}>
+              <label className="sr-only" htmlFor="newsletter-email">Email address</label>
+              <input id="newsletter-email" required type="email" placeholder="you@example.com" className="min-w-0 flex-1 rounded-full px-4 py-3 text-ink" />
+              <button className="rounded-full bg-amber-400 px-5 py-3 font-semibold text-forestdeep transition hover:bg-amber-300">Subscribe</button>
+            </form>)}
+        </section></Reveal>
       </main>
 
       <footer className="border-t border-line py-8 text-center text-sm text-ink/70">
@@ -137,8 +174,8 @@ export default function Home() {
       {quick && (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-ink/60 p-4" role="dialog" aria-modal="true" aria-label={quick.name}
           onKeyDown={(e) => e.key === 'Escape' && setQuick(null)}>
-          <div className="w-full max-w-lg overflow-hidden rounded-xl bg-paper">
-            <div className="aspect-[20/13]"><ProductArt product={quick} /></div>
+          <div className="modal-pop w-full max-w-lg overflow-hidden rounded-3xl bg-paper">
+            <div className="aspect-[4/3] overflow-hidden"><img src={photo(quick.slug)} alt={quick.name} className="h-full w-full object-cover" /></div>
             <div className="p-6">
               <p className="text-sm font-medium text-brass">{quick.category}</p>
               <h2 className="mt-1 font-display text-2xl">{quick.name}</h2>
