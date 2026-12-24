@@ -1,0 +1,1 @@
+{"name":"portfolio-demo-store","private":true,"scripts":{"dev:api":"npm --prefix apps/api run dev","dev:web":"npm --prefix apps/web run dev","build":"npm --prefix apps/web run build"}}

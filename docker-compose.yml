@@ -1,0 +1,10 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: demo
+      POSTGRES_DB: demo_store
+    ports: ["5432:5432"]
+    volumes: [demo_store_data:/var/lib/postgresql/data]
+volumes: { demo_store_data: {} }
