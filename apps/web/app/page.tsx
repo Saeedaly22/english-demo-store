@@ -1,10 +1,12 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import { API_URL, fallbackProducts, money, type Product } from '@/lib/products';
 
 type Cart = Record<string, number>;
 
-const CART_STORAGE_KEY = 'hearth-oak-cart-v1';
+const CART_STORAGE_KEY = 'haven-cart-v1';
+const LEGACY_CART_STORAGE_KEY = 'hearth-oak-cart-v1';
 const MAX_QTY = 20;
 const catalogueSlugs = new Set(fallbackProducts.map((p) => p.slug));
 
@@ -44,6 +46,7 @@ export default function Home() {
   const [quick, setQuick] = useState<Product | null>(null);
   const [name, setName] = useState(''); const [email, setEmail] = useState('');
   const [status, setStatus] = useState(''); const [placing, setPlacing] = useState(false);
+  const [formError, setFormError] = useState('');
   const [added, setAdded] = useState(''); const [subscribed, setSubscribed] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -51,8 +54,9 @@ export default function Home() {
   // so hydration is safe), then persist every later change.
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+      const raw = window.localStorage.getItem(CART_STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_CART_STORAGE_KEY);
       if (raw) setCart(sanitizeCart(JSON.parse(raw)));
+      window.localStorage.removeItem(LEGACY_CART_STORAGE_KEY);
     } catch { /* corrupted/blocked storage: start with an empty cart */ }
     setCartLoaded(true);
   }, []);
@@ -99,13 +103,16 @@ export default function Home() {
   const setQty = (slug: string, qty: number) => setCart((c) => { const n = { ...c }; if (qty < 1) delete n[slug]; else n[slug] = Math.min(MAX_QTY, qty); return n; });
 
   async function placeOrder(e: React.FormEvent) {
-    e.preventDefault(); setPlacing(true); setStatus('');
+    e.preventDefault();
+    if (name.trim().length < 2) { setFormError('Enter your name so the demo order has someone to greet.'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setFormError('That email looks incomplete — check it and try again.'); return; }
+    setFormError(''); setPlacing(true); setStatus('');
     try {
       const res = await fetch(`${API_URL}/orders`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ customerName: name, email, items: lines.map((l) => ({ slug: l.product.slug, quantity: l.qty })) }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Order failed.');
-      setStatus(`Demo order #${data.order.id} placed for ${money(data.order.totalCents)}. No payment was taken — this is a concept store.`);
+      setStatus(`Thanks, ${name.trim()}. Demo order #${data.order.id} placed for ${money(data.order.totalCents)} (${count} item${count === 1 ? '' : 's'}). A confirmation would go to ${email.trim()} in a real store. No payment was taken — this is a concept store.`);
       setCart({});
     } catch (err) { setStatus(err instanceof Error ? `${err.message} Check the API is running, then try again.` : 'Order failed.'); }
     setPlacing(false);
@@ -116,7 +123,7 @@ export default function Home() {
       <p className="bg-forestdeep px-4 py-2 text-center text-sm text-white">Demo store — concept project. Orders are simulated, no payment is taken.</p>
       <header className="sticky top-0 z-20 border-b border-line bg-paper/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4">
-          <span className="font-display text-2xl font-bold text-forest">Hearth &amp; Oak</span>
+          <span className="font-display text-2xl font-bold text-forest">Haven</span>
           <button onClick={() => setCartOpen(true)} className="rounded-md bg-forest px-4 py-2 font-medium text-white hover:bg-forestdeep" aria-label={`Open cart, ${count} items`}>
             Cart <span key={count} className="badge-pop inline-block rounded-full bg-white px-2 text-forest">{count}</span>
           </button>
@@ -125,10 +132,10 @@ export default function Home() {
 
       <main className="mx-auto max-w-6xl px-4">
         <section className="relative -mx-4 overflow-hidden md:mx-0 md:mt-6 md:rounded-3xl">
-          <img src="/images/hero.jpg" alt="Warm living room with a sofa, cushions and pendant lights" className="hero-img h-[520px] w-full object-cover md:h-[560px]" />
+          <Image src="/images/hero.jpg" priority alt="Warm living room with a sofa, cushions and pendant lights" width={1600} height={900} className="hero-img h-[520px] w-full object-cover md:h-[560px]" />
           <div className="absolute inset-0 bg-gradient-to-r from-forestdeep/90 via-forestdeep/60 to-transparent" />
           <div className="hero-copy absolute inset-0 flex w-full max-w-2xl flex-col justify-center px-6 text-white md:px-12">
-            <p className="text-sm font-semibold uppercase tracking-widest text-amber-200">Hearth &amp; Oak · Demo store</p>
+            <p className="text-sm font-semibold uppercase tracking-widest text-amber-200">Haven · Demo store</p>
             <h1 className="mt-3 font-display text-4xl leading-tight md:text-6xl">Objects for a home that gets used every day.</h1>
             <p className="mt-4 max-w-prose text-lg text-white/90">Kitchen, lighting and furniture pieces chosen for daily use, not display shelves. Browse the collection and place a demo order in under a minute.</p>
             <div className="mt-7 flex flex-wrap gap-3">
@@ -152,7 +159,7 @@ export default function Home() {
             {products.filter((p) => ['brass-table-lamp','ceramic-vase-duo','linen-throw-blanket'].includes(p.slug)).map((p, i) => (
               <Reveal key={p.slug} delay={i * 120}>
                 <button onClick={() => setQuick(p)} className="group relative block w-full overflow-hidden rounded-3xl text-left" aria-label={`View ${p.name}`}>
-                  <img src={photo(p.slug)} alt={p.name} loading="lazy" className="h-80 w-full object-cover transition duration-700 group-hover:scale-105" />
+                  <Image src={photo(p.slug)} alt={p.name} loading="lazy" width={800} height={600} className="h-80 w-full object-cover transition duration-700 group-hover:scale-105" />
                   <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent p-5 pt-16 text-white">
                     <span className="block font-display text-2xl">{p.name}</span>
                     <span className="mt-1 block text-sm text-white/85">{money(p.priceCents)} · View piece</span>
@@ -186,7 +193,7 @@ export default function Home() {
             <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {visible.map((p) => (
                 <li key={p.slug} className="card-lift flex flex-col overflow-hidden rounded-3xl border border-line bg-paper">
-                  <button onClick={() => setQuick(p)} aria-label={`View ${p.name}`} className="group block aspect-[4/3] overflow-hidden bg-mist"><img src={photo(p.slug)} alt={p.name} loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" /></button>
+                  <button onClick={() => setQuick(p)} aria-label={`View ${p.name}`} className="group block aspect-[4/3] overflow-hidden bg-mist"><Image src={photo(p.slug)} alt={p.name} loading="lazy" width={800} height={600} className="h-full w-full object-cover transition duration-700 group-hover:scale-105" /></button>
                   <div className="flex flex-1 flex-col p-4">
                     <p className="text-sm font-medium text-brass">{p.category}</p>
                     <h3 className="mt-1 font-display text-lg leading-snug">{p.name}</h3>
@@ -222,14 +229,14 @@ export default function Home() {
       </main>
 
       <footer className="border-t border-line py-8 text-center text-sm text-ink/70">
-        Hearth &amp; Oak is a fictional brand. Demo store built with Next.js, Node.js and Postgres.
+        Haven is a fictional brand. Demo store built with Next.js, Node.js and Postgres.
       </footer>
 
       {quick && (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-ink/60 p-4" role="dialog" aria-modal="true" aria-label={quick.name}
           onClick={(e) => e.target === e.currentTarget && setQuick(null)}>
           <div className="modal-pop w-full max-w-lg overflow-hidden rounded-3xl bg-paper">
-            <div className="aspect-[4/3] overflow-hidden"><img src={photo(quick.slug)} alt={quick.name} className="h-full w-full object-cover" /></div>
+            <div className="aspect-[4/3] overflow-hidden"><Image src={photo(quick.slug)} alt={quick.name} width={800} height={600} className="h-full w-full object-cover" /></div>
             <div className="p-6">
               <p className="text-sm font-medium text-brass">{quick.category}</p>
               <h2 className="mt-1 font-display text-2xl">{quick.name}</h2>
@@ -276,12 +283,13 @@ export default function Home() {
                   ))}
                 </ul>
                 <p className="mt-5 flex justify-between text-lg font-semibold"><span>Total</span><span>{money(total)}</span></p>
-                <form onSubmit={placeOrder} className="mt-6 space-y-3">
+                <form onSubmit={placeOrder} noValidate className="mt-6 space-y-3">
                   <h3 className="font-display text-xl">Demo checkout</h3>
                   <label className="block text-sm font-medium">Your name
                     <input required value={name} onChange={(e) => setName(e.target.value)} className="mt-1 w-full rounded-md border border-line px-3 py-2" autoComplete="name" /></label>
                   <label className="block text-sm font-medium">Email
                     <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 w-full rounded-md border border-line px-3 py-2" autoComplete="email" /></label>
+                  {formError && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">{formError}</p>}
                   <button disabled={placing} className="w-full rounded-md bg-brass px-4 py-3 font-medium text-white disabled:opacity-60">
                     {placing ? 'Placing demo order…' : 'Place demo order'}
                   </button>

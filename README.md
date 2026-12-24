@@ -1,4 +1,4 @@
-# Hearth & Oak — Demo E-Commerce Store
+# Haven — Demo E-Commerce Store
 
 A concept/demo store (fictional brand, simulated orders, no real payment) built to show a complete
 storefront + API + database setup.
