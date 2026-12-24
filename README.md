@@ -37,4 +37,11 @@ The web app fetches `NEXT_PUBLIC_API_URL` and falls back to a built-in catalogue
 ## Deploy (not done yet)
 1. Push this repo to GitHub.
 2. Vercel: import the repo, root directory `apps/web`, set `NEXT_PUBLIC_API_URL` to the Railway API URL.
-3. Railway: deploy `apps/api`, add a Postgres database, set `DATABASE_URL` from the database service.
+3. Railway: deploy `apps/api`, add a Postgres database, set `DATABASE_URL` from the database service
+   and `CORS_ORIGIN` to the Vercel site URL.
+
+## Tests
+```bash
+cd apps/api && npm test          # API validation, pricing and CORS tests
+cd apps/web && npm run typecheck && npm run build
+```

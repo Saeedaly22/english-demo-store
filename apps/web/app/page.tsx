@@ -31,9 +31,29 @@ export default function Home() {
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    fetch(`${API_URL}/products`).then((r) => r.json()).then((d) => { if (d.products?.length) { setProducts(d.products); setApiLive(true); } }).catch(() => {});
+    fetch(`${API_URL}/products`).then((r) => { if (!r.ok) throw new Error('API error'); return r.json(); }).then((d) => { if (d.products?.length) { setProducts(d.products); setApiLive(true); } }).catch(() => {});
   }, []);
-  useEffect(() => { if (cartOpen || quick) closeRef.current?.focus(); }, [cartOpen, quick]);
+  useEffect(() => {
+    if (!cartOpen && !quick) return;
+    closeRef.current?.focus();
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setCartOpen(false); setQuick(null); return; }
+      if (e.key !== 'Tab') return;
+      const dialog = document.querySelector('[role="dialog"]');
+      if (!dialog) return;
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('button, a[href], input, [tabindex]:not([tabindex="-1"])'))
+        .filter((el) => !el.hasAttribute('disabled'));
+      if (!focusable.length) return;
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      else if (!dialog.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prevOverflow; };
+  }, [cartOpen, quick]);
 
   const categories = useMemo(() => ['All', ...Array.from(new Set(products.map((p) => p.category)))], [products]);
   const visible = products.filter((p) => (category === 'All' || p.category === category) &&
@@ -118,7 +138,7 @@ export default function Home() {
             ))}
             <label className="ml-auto flex items-center gap-2 text-sm">Search
               <input value={query} onChange={(e) => setQuery(e.target.value)} type="search" placeholder="lamp, oak, linen…"
-                className="rounded-md border border-line px-3 py-2" />
+                className="w-40 min-w-0 rounded-md border border-line px-3 py-2 sm:w-auto" />
             </label>
           </div>
 
@@ -173,7 +193,7 @@ export default function Home() {
 
       {quick && (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-ink/60 p-4" role="dialog" aria-modal="true" aria-label={quick.name}
-          onKeyDown={(e) => e.key === 'Escape' && setQuick(null)}>
+          onClick={(e) => e.target === e.currentTarget && setQuick(null)}>
           <div className="modal-pop w-full max-w-lg overflow-hidden rounded-3xl bg-paper">
             <div className="aspect-[4/3] overflow-hidden"><img src={photo(quick.slug)} alt={quick.name} className="h-full w-full object-cover" /></div>
             <div className="p-6">
@@ -193,7 +213,8 @@ export default function Home() {
       )}
 
       {cartOpen && (
-        <div className="fixed inset-0 z-30 bg-ink/60" role="dialog" aria-modal="true" aria-label="Cart" onKeyDown={(e) => e.key === 'Escape' && setCartOpen(false)}>
+        <div className="fixed inset-0 z-30 bg-ink/60" role="dialog" aria-modal="true" aria-label="Cart"
+          onClick={(e) => e.target === e.currentTarget && setCartOpen(false)}>
           <aside className="drawer absolute right-0 top-0 flex h-full w-full max-w-md flex-col overflow-y-auto bg-paper p-6">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-2xl">Your cart</h2>
